@@ -1,260 +1,240 @@
 import { useEffect, useRef } from "react";
 
-const PopupAction = ({ show, elements = [], onElementClick }) => {
+const PopupAction = ({
+  show,
+  elements = [],
+  onElementClick,
+  currentTarget, // <-- YENİ: parent'tan selectedTarget gönder
+}) => {
   const timerRef = useRef(null);
-  const remainingTimeRef = useRef(null);
+  const deadlineRef = useRef(null);
+  const lastDurationRef = useRef(null);
+
+  // 🔒 Başka target seçilirse popup'ı kapat
+  useEffect(() => {
+    if (currentTarget && currentTarget !== "popup") {
+      cleanup();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentTarget]);
+
+  const popupImage =
+    typeof window !== "undefined" && window.innerWidth > 768
+      ? "https://imgvisilabsnet.azureedge.net/banner/uploaded_images/411_1443_20250803161219309.png"
+      : "https://imgvisilabsnet.azureedge.net/banner/uploaded_images/411_1443_20250803161401590.png";
 
   useEffect(() => {
     if (!show) {
-      clearInterval(timerRef.current);
-      const existing = document.querySelector("#vl-popup-container");
-      if (existing) existing.remove();
-      const existingStyle = document.querySelector("#vl-popup-style");
-      if (existingStyle) existingStyle.remove();
+      cleanup();
       return;
     }
 
+    // ---- STYLE (center-wrap içi overlay) ----
     if (!document.querySelector("#vl-popup-style")) {
       const style = document.createElement("style");
       style.id = "vl-popup-style";
       style.innerHTML = `
-        /* Stil kodlarınız */
-        #vl-popup-container {
-          font-size: 16px;
-          z-index: 10000;
-          width: 100%;
-          height: 100%;
-          position: fixed;
-          top: 0; left: 0;
-          pointer-events: none;
-          background: transparent;
-        }
-        .vl-popup {
-          position: fixed;
-          top: 50%;
-          left: 50%;
-          transform: translate(-50%, -50%);
-          width: 480px;
-          background: white;
-          border-radius: 16px;
-          padding: 24px;
-          text-align: center;
-          box-shadow: 0 8px 32px rgba(0,0,0,0.2);
-          z-index: 10001;
-          pointer-events: auto;
-        }
-        .vl-popup-close {
-          position: absolute;
-          top: 12px;
-          right: 16px;
-          font-size: 20px;
-          cursor: pointer;
-          font-weight: bold;
-          color: #333;
-          pointer-events: auto;
-        }
-        .vl-popup-image {
-          max-width: 100%;
-          border-radius: 12px;
-          margin-bottom: 16px;
-        }
-        .vl-coupon-area {
-          display: flex;
-          flex-direction: column;
-          gap: 8px;
-          margin-top: 16px;
-          align-items: center;
-          pointer-events: auto;
-        }
-        .vl-btn {
-          background: #007bff;
-          color: white;
-          padding: 10px 20px;
-          border-radius: 8px;
-          text-decoration: none;
-          font-weight: 600;
-          transition: background 0.3s;
-          cursor: pointer;
-          pointer-events: auto;
-        }
-        .vl-btn:hover {
-          background: #0056b3;
-        }
-        .vl-coupon {
-          background: #eee;
-          padding: 8px 16px;
-          border-radius: 6px;
-          font-weight: bold;
-          font-size: 16px;
-          cursor: pointer;
-          pointer-events: auto;
-        }
-        .vl-counter-area {
-          display: flex;
-          justify-content: center;
-          gap: 12px;
-          margin-top: 20px;
-          font-size: 14px;
-          font-weight: bold;
-          pointer-events: auto;
-        }
-        .vl-counter-area span {
-          font-size: 18px;
-          color: #d9534f;
-        }
-      `;
-      document.head.appendChild(style);
+    #vl-popup-container{ position:fixed; inset:0; z-index:10000; pointer-events:auto; }
+    #vl-popup-container.inside-center{ position:absolute; inset:0; }
 
-      const popup = document.createElement("div");
-      popup.id = "vl-popup-container";
-      popup.innerHTML = `
+    #vl-popup-container .vl-popup-overlay{
+      position:absolute; inset:0; background:#000; opacity:.6; z-index:10000;
+    }
+
+    /* ▼ Daha kompakt popup */
+    #vl-popup-container .vl-popup{
+      position:fixed; left:50%; top:50%; transform:translate(-50%,-50%);
+      z-index:10002;
+      width:420px;              /* 600px → 420px */
+      max-width:90%;            /* taşmayı önle */
+      background:#fff;
+      border-radius:14px;
+      overflow:hidden;
+      box-shadow:0 14px 48px rgba(0,0,0,.32);
+    }
+
+    #vl-popup-container .vl-popup-close{
+      position:absolute; right:10px; top:10px; width:32px; height:32px;
+      display:grid; place-items:center; border-radius:9999px; background:#fff;
+      color:#111; font-weight:700; cursor:pointer; box-shadow:0 6px 16px rgba(0,0,0,.15);
+    }
+
+    #vl-popup-container .vl-popup-img{
+      width:100%; height:auto; display:block; margin-bottom:14px; /* 20px → 14px */
+    }
+
+    #vl-popup-container .vl-body{
+      padding:18px 16px 20px;   /* 28/24/30 → 18/16/20 */
+      display:flex; flex-direction:column; gap:12px;
+      align-items:center; text-align:center;
+    }
+
+    .vl-btn{
+      background:#02007f; color:#fff; font-weight:700;
+      padding:10px 16px;          /* 12x22 → 10x16 */
+      border-radius:10px;         /* 12px → 10px */
+      font-size:14px; line-height:1.2;
+      text-decoration:none; cursor:pointer; display:inline-block; margin-bottom:12px;
+    }
+
+    .vl-coupon{
+      border:2px dashed #000; padding:8px 14px; border-radius:10px; /* küçültüldü */
+      font-weight:700; user-select:all; cursor:pointer; background:#fff; line-height:1.2; font-size:14px;
+    }
+
+    .vl-counter{
+      margin-top:12px; display:flex; gap:12px; align-items:center; justify-content:center;
+      background:#02007f; color:#fff; padding:4px 10px; border-radius:8px;
+      font-weight:700; white-space:nowrap; font-size:14px;
+    }
+
+    .vl-counter div{ display:flex; align-items:center; gap:6px; }
+
+    @media (max-width:768px){
+      #vl-popup-container .vl-popup{ width:300px; } /* 350px → 300px */
+    }
+  `;
+      document.head.appendChild(style);
+    }
+
+    // ---- CONTAINER: mümkünse #center-wrap içine mount et ----
+    const center = document.getElementById("center-wrap");
+    const containerParent = center || document.body;
+
+    let container = document.querySelector("#vl-popup-container");
+    if (!container) {
+      container = document.createElement("div");
+      container.id = "vl-popup-container";
+      if (center) container.classList.add("inside-center");
+      container.innerHTML = `
+        <div class="vl-popup-overlay"></div>
         <div class="vl-popup">
-          <span class="vl-popup-close">&#x2716;</span>
-          <img src="https://imgvisilabsnet.azureedge.net/banner/uploaded_images/411_1443_20250803161219309.png" class="vl-popup-image" alt="Kampanya görseli" />
-          <div class="vl-coupon-area"></div>
+          <span class="vl-popup-close">✕</span>
+          <img class="vl-popup-img" alt="popup" />
+          <div class="vl-body"><div class="vl-dynamic"></div></div>
         </div>
       `;
-      document.body.appendChild(popup);
+      containerParent.appendChild(container);
 
-      popup.querySelector(".vl-popup-close").addEventListener("click", () => {
-        popup.remove();
-        style.remove();
-        clearInterval(timerRef.current);
-      });
-    }
-
-    const updateContent = () => {
-      const popup = document.querySelector("#vl-popup-container");
-      if (!popup) return;
-      const couponArea = popup.querySelector(".vl-coupon-area");
-      if (!couponArea) return;
-
-      const contentHTML = elements
-        .map((el) => {
-          switch (el.type) {
-            case "button":
-              return `<a href="${
-                el.url || "https://one2onestore.com/"
-              }" class="vl-btn" data-type="button" data-id="${el.id}">${
-                el.name || "Buton"
-              }</a>`;
-            case "coupon":
-              return `<div class="vl-coupon" data-type="coupon" data-id="${
-                el.id
-              }">${el.code || "#"}</div>`;
-            case "timer":
-              return `<div class="vl-counter-area" data-type="timer" data-id="${el.id}">
-                        <div><span class="vl-days">00</span> Gün</div>
-                        <div><span class="vl-hours">00</span> Saat</div>
-                        <div><span class="vl-minutes">00</span> Dakika</div>
-                        <div><span class="vl-seconds">00</span> Saniye</div>
-                      </div>`;
-            default:
-              return "";
-          }
-        })
-        .join("");
-
-      couponArea.innerHTML = contentHTML;
-
-      const elementsDOM = couponArea.querySelectorAll("[data-type]");
-      elementsDOM.forEach((el) => {
-        el.onclick = (e) => {
-          e.stopPropagation();
-          const type = el.getAttribute("data-type");
-          const id = el.getAttribute("data-id");
-          const content = el.innerText;
-          const href = el.getAttribute("href") || "";
-
-          const event = new CustomEvent("popupElementSelected", {
-            detail: { type, id, content, href },
-          });
-          window.dispatchEvent(event);
-
-          if (typeof onElementClick === "function") {
-            onElementClick({
-              type,
-              id,
-              content,
-              href,
-            });
-          }
-        };
-      });
-    };
-
-    updateContent();
-
-    // Sayaç elemanı varsa, durationSeconds değişmediği sürece
-    // remainingTimeRef.current değiştirme (sayacı sıfırlama)
-    const timerElement = elements.find((el) => el.type === "timer");
-
-    if (timerElement) {
-      if (
-        remainingTimeRef.current === null ||
-        timerElement.durationSeconds !==
-          (remainingTimeRef.currentDurationSeconds || null)
-      ) {
-        // Sayaç bitiş zamanı sadece durationSeconds değişirse güncellenir
-        remainingTimeRef.current =
-          new Date().getTime() + (timerElement.durationSeconds || 0) * 1000;
-        remainingTimeRef.currentDurationSeconds = timerElement.durationSeconds;
-      }
-
-      const updateCountdown = () => {
-        const popup = document.querySelector("#vl-popup-container");
-        if (!popup) return;
-
-        const distance = remainingTimeRef.current - new Date().getTime();
-
-        if (distance < 0) {
-          // Sayaç bitti, sıfırla
-          ["days", "hours", "minutes", "seconds"].forEach((cls) => {
-            const el = popup.querySelector(`.vl-${cls}`);
-            if (el) el.innerText = "00";
-          });
-          clearInterval(timerRef.current);
-          return;
-        }
-
-        const days = String(
-          Math.floor(distance / (1000 * 60 * 60 * 24))
-        ).padStart(2, "0");
-        const hours = String(
-          Math.floor((distance / (1000 * 60 * 60)) % 24)
-        ).padStart(2, "0");
-        const minutes = String(
-          Math.floor((distance / (1000 * 60)) % 60)
-        ).padStart(2, "0");
-        const seconds = String(Math.floor((distance / 1000) % 60)).padStart(
-          2,
-          "0"
-        );
-
-        const daysSpan = popup.querySelector(".vl-days");
-        const hoursSpan = popup.querySelector(".vl-hours");
-        const minutesSpan = popup.querySelector(".vl-minutes");
-        const secondsSpan = popup.querySelector(".vl-seconds");
-
-        if (daysSpan) daysSpan.innerText = days;
-        if (hoursSpan) hoursSpan.innerText = hours;
-        if (minutesSpan) minutesSpan.innerText = minutes;
-        if (secondsSpan) secondsSpan.innerText = seconds;
+      // Kapatma (overlay + X + ESC)
+      container
+        .querySelector(".vl-popup-overlay")
+        ?.addEventListener("click", cleanup);
+      container
+        .querySelector(".vl-popup-close")
+        ?.addEventListener("click", cleanup);
+      const esc = (e) => {
+        if (e.key === "Escape") cleanup();
       };
-
-      updateCountdown();
-      clearInterval(timerRef.current);
-      timerRef.current = setInterval(updateCountdown, 1000);
+      window.addEventListener("keydown", esc);
+      container.__esc = esc;
     }
+
+    // Görsel
+    const imgEl = container.querySelector(".vl-popup-img");
+    if (imgEl) imgEl.src = popupImage;
+
+    // Dinamik içerik
+    renderDynamic(elements);
+
+    // Sayaç
+    const t = elements.find((el) => el.type === "timer");
+    if (t) startOrResumeTimer(t.durationSeconds);
 
     return () => {
       clearInterval(timerRef.current);
-      const popup = document.querySelector("#vl-popup-container");
-      if (popup) popup.remove();
-      const style = document.querySelector("#vl-popup-style");
-      if (style) style.remove();
     };
-  }, [show, elements, onElementClick]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [show, JSON.stringify(elements)]);
+
+  const renderDynamic = (els) => {
+    const root = document.querySelector("#vl-popup-container .vl-dynamic");
+    if (!root) return;
+
+    root.innerHTML = els
+      .map((el) => {
+        if (el.type === "button") {
+          const url = el.url || "https://one2onestore.com/";
+          const name = el.name || "Buton";
+          return `<a href="${url}" class="vl-btn" data-type="button" data-id="${el.id}">${name}</a>`;
+        }
+        if (el.type === "coupon") {
+          return `<div class="vl-coupon" data-type="coupon" data-id="${
+            el.id
+          }">${el.code || "#"}</div>`;
+        }
+        if (el.type === "timer") {
+          return `<div class="vl-counter" data-type="timer" data-id="${el.id}">
+                  <span class="vl-days">00 Gün</span>
+                  <span class="vl-hours">00 Saat</span>
+                  <span class="vl-minutes">00 Dakika</span>
+                  <span class="vl-seconds">00 Saniye</span>
+                </div>`;
+        }
+        return "";
+      })
+      .join("");
+
+    // Click eventleri
+    root.querySelectorAll("[data-type]").forEach((node) => {
+      node.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const type = node.getAttribute("data-type");
+        const id = node.getAttribute("data-id");
+        const content = node.textContent || "";
+        const href = node.getAttribute("href") || "";
+
+        if (typeof onElementClick === "function")
+          onElementClick({ type, id, content, href });
+        window.dispatchEvent(
+          new CustomEvent("popupElementSelected", {
+            detail: { type, id, content, href },
+          })
+        );
+      });
+    });
+  };
+
+  const startOrResumeTimer = (durationSeconds = 0) => {
+    if (lastDurationRef.current !== durationSeconds || !deadlineRef.current) {
+      lastDurationRef.current = durationSeconds;
+      deadlineRef.current = Date.now() + durationSeconds * 1000;
+    }
+
+    const tick = () => {
+      const distance = Math.max(0, deadlineRef.current - Date.now());
+      const d = Math.floor(distance / (1000 * 60 * 60 * 24));
+      const h = Math.floor((distance / (1000 * 60 * 60)) % 24);
+      const m = Math.floor((distance / (1000 * 60)) % 60);
+      const s = Math.floor((distance / 1000) % 60);
+
+      const set = (cls, val, suf) => {
+        const el = document.querySelector(`#vl-popup-container .${cls}`);
+        if (el) el.textContent = `${String(val).padStart(2, "0")} ${suf}`;
+      };
+      set("vl-days", d, "Gün");
+      set("vl-hours", h, "Saat");
+      set("vl-minutes", m, "Dakika");
+      set("vl-seconds", s, "Saniye");
+
+      if (distance <= 0) clearInterval(timerRef.current);
+    };
+
+    clearInterval(timerRef.current);
+    tick();
+    timerRef.current = setInterval(tick, 1000);
+  };
+
+  const cleanup = () => {
+    clearInterval(timerRef.current);
+    const c = document.querySelector("#vl-popup-container");
+    if (c) {
+      if (c.__esc) window.removeEventListener("keydown", c.__esc);
+      c.remove();
+    }
+    const s = document.querySelector("#vl-popup-style");
+    if (s) s.remove();
+  };
 
   return null;
 };

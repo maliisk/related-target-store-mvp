@@ -7,7 +7,6 @@ import {
   Bell,
   Tag as TagIcon,
   Trash2,
-  X,
 } from "lucide-react";
 
 /* ------------------------------------------------
@@ -17,7 +16,7 @@ const TARGETS = [
   { key: "popup", label: "Popup", icon: Megaphone },
   { key: "banner", label: "Banner", icon: LayoutPanelTop },
   { key: "ear", label: "Ear", icon: PanelRight },
-  { key: "notification", label: "Notification", icon: Bell },
+  { key: "notification", label: "Notif", icon: Bell },
   { key: "badge", label: "Badge", icon: TagIcon },
 ];
 
@@ -49,12 +48,11 @@ const SectionTitle = ({ children }) => (
 const Chip = ({ active, onChange, children }) => (
   <button
     onClick={onChange}
-    className={`h-9 px-3 rounded-lg border text-sm transition
-      ${
-        active
-          ? "bg-blue-600 text-white border-blue-600"
-          : "bg-white text-gray-700 hover:bg-gray-50"
-      }`}
+    className={`h-9 px-3 rounded-lg border text-sm transition ${
+      active
+        ? "bg-blue-600 text-white border-blue-600"
+        : "bg-white text-gray-700 hover:bg-gray-50"
+    }`}
   >
     {children}
   </button>
@@ -97,23 +95,19 @@ export default function TargetMenu({
   const [newNotifTitle, setNewNotifTitle] = useState("");
   const [newNotifUrl, setNewNotifUrl] = useState("");
 
+  // BADGE formu
   const [newBadgeText, setNewBadgeText] = useState("");
-  const [newBadgeColor, setNewBadgeColor] = useState("#ff1744");
+  const [newBadgeBg, setNewBadgeBg] = useState("#ff1744");
+  const [newBadgeFg, setNewBadgeFg] = useState("#ffffff");
   const [newBadgeProductId, setNewBadgeProductId] = useState("");
 
-  // visible forms
+  // görünür formlar
   const [visibleTypes, setVisibleTypes] = useState(new Set());
 
   useEffect(() => {
     if (selectedTarget === "ear" && (!elements || elements.length === 0)) {
       const defaults = [
         { id: "defaultSideText", type: "earSideText", text: "Ali Sana Özel" },
-        // {
-        //   id: "defaultButton",
-        //   type: "earButton",
-        //   name: "Özel Buton",
-        //   url: "https://example.com",
-        // },
         {
           id: "defaultCoupon",
           type: "earCoupon",
@@ -127,56 +121,59 @@ export default function TargetMenu({
     } else {
       setLocalElements(elements);
     }
-    // already existing types open
-    const next = new Set(elements.map((e) => e.type));
-    setVisibleTypes(next);
+    // *** ÖNEMLİ DEĞİŞİKLİK ***
+    // Artık içerikler değişti diye formları oto-açmıyoruz.
+    // Kullanıcı chip'e basarak açacak; Ekle'den sonra biz kapatacağız.
+    // setVisibleTypes(new Set(elements.map((e) => e.type)));  <-- SİLİNDİ
   }, [elements, selectedTarget, onChange]);
 
+  // TYPE FORMUNU AÇ/KAPAT — içerikleri silmez
   const openType = (type, open) => {
-    const next = new Set(visibleTypes);
-    open ? next.add(type) : next.delete(type);
-    setVisibleTypes(next);
-    if (!open) {
-      const filtered = localElements.filter((el) => el.type !== type);
-      setLocalElements(filtered);
-      onChange(selectedTarget, filtered);
-    }
+    setVisibleTypes((prev) => {
+      const next = new Set(prev);
+      open ? next.add(type) : next.delete(type);
+      return next;
+    });
   };
 
   const handleTargetSelect = (key) => {
     setLocalElements([]);
-    setVisibleTypes(new Set());
+    setVisibleTypes(new Set()); // hedef değişince tüm formlar kapansın
     onChange(key, []);
   };
 
-  // helpers
   const convertToSeconds = (d, h, m, s) => d * 86400 + h * 3600 + m * 60 + s;
 
-  // adds
   const upsert = (type, payload) => {
-    const exists = localElements.some(
-      (el) =>
-        el.type === type &&
-        (!payload.productId || el.productId === payload.productId)
-    );
+    const keyMatch = (el) =>
+      el.type === type &&
+      (payload.productId === undefined ||
+        String(el.productId ?? "") === String(payload.productId ?? ""));
+
+    const exists = localElements.some(keyMatch);
     const updated = exists
-      ? localElements.map((el) =>
-          el.type === type &&
-          (!payload.productId || el.productId === payload.productId)
-            ? { ...el, ...payload }
-            : el
-        )
+      ? localElements.map((el) => (keyMatch(el) ? { ...el, ...payload } : el))
       : [...localElements, { id: Date.now(), type, ...payload }];
+
     setLocalElements(updated);
     onChange(selectedTarget === "badge" ? "badge" : selectedTarget, updated);
   };
 
+  const collapseType = (type) =>
+    setVisibleTypes((prev) => {
+      const next = new Set(prev);
+      next.delete(type);
+      return next;
+    });
+
+  // adds
   const handleAddButton = () => {
     if (!newButtonName.trim() || !newButtonUrl.trim()) return;
     const type = selectedTarget === "popup" ? "button" : "bannerButton";
     upsert(type, { name: newButtonName, url: newButtonUrl });
     setNewButtonName("");
     setNewButtonUrl("");
+    collapseType(type); // ekleme sonrası formu kapat
   };
 
   const handleAddCoupon = () => {
@@ -184,6 +181,7 @@ export default function TargetMenu({
     const type = selectedTarget === "popup" ? "coupon" : "bannerCoupon";
     upsert(type, { code: newCouponCode });
     setNewCouponCode("");
+    collapseType(type); // ekleme sonrası formu kapat
   };
 
   const handleAddTimer = () => {
@@ -200,6 +198,7 @@ export default function TargetMenu({
     setNewTimerHours(0);
     setNewTimerMinutes(0);
     setNewTimerSeconds(0);
+    collapseType(type); // ekleme sonrası formu kapat
   };
 
   const handleAddEarSideText = () => {
@@ -245,14 +244,19 @@ export default function TargetMenu({
     onChange("notification", updated);
     setNewNotifTitle("");
     setNewNotifUrl("");
+    // İstersen burada da collapseType("notificationItem") yapabiliriz.
   };
 
   const handleAddBadge = () => {
     if (!newBadgeText.trim() || !newBadgeProductId) return;
+    const isAll = String(newBadgeProductId) === "ALL";
     upsert("badgeItem", {
       text: newBadgeText,
-      color: newBadgeColor,
-      productId: Number(newBadgeProductId),
+      bg: newBadgeBg,
+      color: newBadgeFg,
+      productId: isAll ? "ALL" : Number(newBadgeProductId),
+      scope: isAll ? "all" : undefined,
+      applyToAll: isAll ? true : undefined,
     });
     setNewBadgeText("");
     setNewBadgeProductId("");
@@ -280,7 +284,7 @@ export default function TargetMenu({
   };
 
   return (
-    <aside className="fixed top-0 left-0 z-[10000] h-screen w-[450px] bg-white shadow-2xl border-r">
+    <aside className="fixed top-0 left-0 z-[10000] h-screen w-96 bg-white shadow-2xl border-r">
       {/* Header */}
       <div className="sticky top-0 z-10 bg-white border-b px-5 py-4 flex items-center justify-between">
         <div>
@@ -289,13 +293,6 @@ export default function TargetMenu({
             Kampanya içeriklerini buradan ekleyip düzenleyebilirsin.
           </p>
         </div>
-        <button
-          onClick={() => onClose?.()}
-          className="rounded-md p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-800"
-          aria-label="Sidebar Kapat"
-        >
-          <X size={18} />
-        </button>
       </div>
 
       {/* Body */}
@@ -308,10 +305,9 @@ export default function TargetMenu({
               <button
                 key={key}
                 onClick={() => handleTargetSelect(key)}
-                className={`relative rounded-md px-3 py-2 text-sm font-medium transition flex flex-col items-center
-                ${
+                className={`relative rounded-md px-3 py-2 text-sm font-medium transition flex flex-col items-center ${
                   active
-                    ? "bg-white shadow text-gray-900"
+                    ? "bg-[#2563EB] text-white shadow-sm ring-1 ring-[#2563EB]"
                     : "text-gray-600 hover:text-gray-900"
                 }`}
               >
@@ -351,7 +347,7 @@ export default function TargetMenu({
         {/* FORMLAR */}
         <AnimatePresence initial={false} mode="popLayout">
           {/* Button */}
-          {visibleTypes.has("button") || visibleTypes.has("bannerButton") ? (
+          {(visibleTypes.has("button") || visibleTypes.has("bannerButton")) && (
             <motion.div
               key="form-button"
               initial={{ opacity: 0, y: 6 }}
@@ -361,7 +357,6 @@ export default function TargetMenu({
             >
               <div className="flex items-center justify-between mb-2">
                 <span className="font-medium text-gray-800">Buton</span>
-                <span className="text-xs text-gray-500">Popup/Banner</span>
               </div>
               <div className="grid gap-2">
                 <input
@@ -386,10 +381,10 @@ export default function TargetMenu({
                 </div>
               </div>
             </motion.div>
-          ) : null}
+          )}
 
           {/* Coupon */}
-          {visibleTypes.has("coupon") || visibleTypes.has("bannerCoupon") ? (
+          {(visibleTypes.has("coupon") || visibleTypes.has("bannerCoupon")) && (
             <motion.div
               key="form-coupon"
               initial={{ opacity: 0, y: 6 }}
@@ -399,7 +394,6 @@ export default function TargetMenu({
             >
               <div className="flex items-center justify-between mb-2">
                 <span className="font-medium text-gray-800">Kupon</span>
-                <span className="text-xs text-gray-500">Popup/Banner</span>
               </div>
               <input
                 className="w-full px-3 py-2 border rounded-md mb-2"
@@ -416,10 +410,10 @@ export default function TargetMenu({
                 </button>
               </div>
             </motion.div>
-          ) : null}
+          )}
 
           {/* Timer */}
-          {visibleTypes.has("timer") || visibleTypes.has("bannerTimer") ? (
+          {(visibleTypes.has("timer") || visibleTypes.has("bannerTimer")) && (
             <motion.div
               key="form-timer"
               initial={{ opacity: 0, y: 6 }}
@@ -429,7 +423,6 @@ export default function TargetMenu({
             >
               <div className="flex items-center justify-between mb-2">
                 <span className="font-medium text-gray-800">Sayaç</span>
-                <span className="text-xs text-gray-500">Popup/Banner</span>
               </div>
               <div className="grid grid-cols-4 gap-2">
                 <input
@@ -477,160 +470,57 @@ export default function TargetMenu({
                 </button>
               </div>
             </motion.div>
-          ) : null}
-
-          {/* Ear */}
-          {visibleTypes.has("earSideText") ? (
-            <motion.div
-              key="form-earSide"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 6 }}
-              className="rounded-xl border bg-white shadow-sm p-4"
-            >
-              <div className="font-medium text-gray-800 mb-2">
-                Kulakçık — Side Text
-              </div>
-              <input
-                className="w-full px-3 py-2 border rounded-md mb-2"
-                placeholder="Side Text"
-                value={newEarSideText}
-                onChange={(e) => setNewEarSideText(e.target.value)}
-              />
-              <div className="text-right">
-                <button
-                  onClick={handleAddEarSideText}
-                  className="px-4 py-2 rounded-md bg-blue-600 text-white hover:bg-blue-700"
-                >
-                  Ekle
-                </button>
-              </div>
-            </motion.div>
-          ) : null}
-
-          {visibleTypes.has("earButton") ? (
-            <motion.div
-              key="form-earBtn"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 6 }}
-              className="rounded-xl border bg-white shadow-sm p-4"
-            >
-              <div className="font-medium text-gray-800 mb-2">
-                Kulakçık — Buton
-              </div>
-              <input
-                className="w-full px-3 py-2 border rounded-md mb-2"
-                placeholder="Buton Adı"
-                value={newEarButtonName}
-                onChange={(e) => setNewEarButtonName(e.target.value)}
-              />
-              <input
-                className="w-full px-3 py-2 border rounded-md mb-2"
-                placeholder="Buton Linki"
-                value={newEarButtonUrl}
-                onChange={(e) => setNewEarButtonUrl(e.target.value)}
-              />
-              <div className="text-right">
-                <button
-                  onClick={handleAddEarButton}
-                  className="px-4 py-2 rounded-md bg-blue-600 text-white hover:bg-blue-700"
-                >
-                  Ekle
-                </button>
-              </div>
-            </motion.div>
-          ) : null}
-
-          {visibleTypes.has("earCoupon") ? (
-            <motion.div
-              key="form-earCpn"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 6 }}
-              className="rounded-xl border bg-white shadow-sm p-4"
-            >
-              <div className="font-medium text-gray-800 mb-2">
-                Kulakçık — Kupon
-              </div>
-              <input
-                className="w-full px-3 py-2 border rounded-md mb-2"
-                placeholder="Kupon Başlığı"
-                value={newEarCouponTitle}
-                onChange={(e) => setNewEarCouponTitle(e.target.value)}
-              />
-              <input
-                className="w-full px-3 py-2 border rounded-md mb-2"
-                placeholder="Kupon Açıklaması"
-                value={newEarCouponDescription}
-                onChange={(e) => setNewEarCouponDescription(e.target.value)}
-              />
-              <input
-                className="w-full px-3 py-2 border rounded-md mb-2"
-                placeholder="Kupon Kodu"
-                value={newEarCouponCode}
-                onChange={(e) => setNewEarCouponCode(e.target.value)}
-              />
-              <div className="text-right">
-                <button
-                  onClick={handleAddEarCoupon}
-                  className="px-4 py-2 rounded-md bg-blue-600 text-white hover:bg-blue-700"
-                >
-                  Ekle
-                </button>
-              </div>
-            </motion.div>
-          ) : null}
+          )}
 
           {/* Notification */}
           {visibleTypes.has("notificationItem") &&
-          selectedTarget === "notification" ? (
-            <motion.div
-              key="form-notif"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 6 }}
-              className="rounded-xl border bg-white shadow-sm p-4"
-            >
-              <div className="flex items-center justify-between mb-2">
-                <span className="font-medium text-gray-800">Bildirim</span>
-                <span className="inline-flex min-w-[22px] h-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-[10px] font-semibold text-white">
-                  {notificationCount}
-                </span>
-              </div>
-              <input
-                className="w-full px-3 py-2 border rounded-md mb-2"
-                placeholder="Başlık (HTML desteklenir)"
-                value={newNotifTitle}
-                onChange={(e) => setNewNotifTitle(e.target.value)}
-              />
-              <input
-                className="w-full px-3 py-2 border rounded-md mb-2"
-                placeholder="Bağlantı (opsiyonel)"
-                value={newNotifUrl}
-                onChange={(e) => setNewNotifUrl(e.target.value)}
-              />
-              <div className="flex items-center justify-between">
-                <button
-                  onClick={handleAddNotification}
-                  className="px-4 py-2 rounded-md bg-blue-600 text-white hover:bg-blue-700"
-                >
-                  Ekle
-                </button>
-                {notificationCount > 0 && (
+            selectedTarget === "notification" && (
+              <motion.div
+                key="form-notif"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 6 }}
+                className="rounded-xl border bg-white shadow-sm p-4"
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <span className="font-medium text-gray-800">Bildirim</span>
+                  <span className="inline-flex min-w-[22px] h-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-[10px] font-semibold text-white">
+                    {notificationCount}
+                  </span>
+                </div>
+                <input
+                  className="w-full px-3 py-2 border rounded-md mb-2"
+                  placeholder="Başlık "
+                  value={newNotifTitle}
+                  onChange={(e) => setNewNotifTitle(e.target.value)}
+                />
+                <input
+                  className="w-full px-3 py-2 border rounded-md mb-2"
+                  placeholder="Bağlantı (opsiyonel)"
+                  value={newNotifUrl}
+                  onChange={(e) => setNewNotifUrl(e.target.value)}
+                />
+                <div className="flex items-center justify-between">
                   <button
-                    onClick={handleClearNotifications}
-                    className="text-xs px-3 py-2 rounded-md bg-gray-100 hover:bg-gray-200 flex items-center gap-1"
+                    onClick={handleAddNotification}
+                    className="px-4 py-2 rounded-md bg-blue-600 text-white hover:bg-blue-700"
                   >
-                    <Trash2 size={14} /> Tümünü Temizle
+                    Ekle
                   </button>
-                )}
-              </div>
-            </motion.div>
-          ) : null}
+                  {notificationCount > 0 && (
+                    <button
+                      onClick={handleClearNotifications}
+                      className="text-xs px-3 py-2 rounded-md bg-gray-100 hover:bg-gray-200 flex items-center gap-1"
+                    >
+                      <Trash2 size={14} /> Tümünü Temizle
+                    </button>
+                  )}
+                </div>
+              </motion.div>
+            )}
 
           {/* Badge */}
-          {visibleTypes.has("badgeItem") && selectedTarget === "badge" ? (
+          {visibleTypes.has("badgeItem") && selectedTarget === "badge" && (
             <motion.div
               key="form-badge"
               initial={{ opacity: 0, y: 6 }}
@@ -645,6 +535,7 @@ export default function TargetMenu({
                 value={newBadgeText}
                 onChange={(e) => setNewBadgeText(e.target.value)}
               />
+
               <div className="mb-2">
                 <label className="block text-xs text-gray-500 mb-1">Ürün</label>
                 <select
@@ -653,6 +544,7 @@ export default function TargetMenu({
                   onChange={(e) => setNewBadgeProductId(e.target.value)}
                 >
                   <option value="">Bir ürün seçin</option>
+                  <option value="ALL">🌐 Tüm ürünler</option>
                   {products.map((p) => (
                     <option key={p.id} value={p.id}>
                       #{p.id} — {p.name}
@@ -660,22 +552,40 @@ export default function TargetMenu({
                   ))}
                 </select>
               </div>
+
               <div className="flex items-center gap-2 mb-2">
-                <label className="text-xs text-gray-500">Renk</label>
+                <label className="text-xs text-gray-500 w-16">Arkaplan</label>
                 <input
                   type="color"
-                  value={newBadgeColor}
-                  onChange={(e) => setNewBadgeColor(e.target.value)}
+                  value={newBadgeBg}
+                  onChange={(e) => setNewBadgeBg(e.target.value)}
                   className="w-10 h-9 p-0 border rounded"
                 />
                 <input
                   type="text"
-                  value={newBadgeColor}
-                  onChange={(e) => setNewBadgeColor(e.target.value)}
+                  value={newBadgeBg}
+                  onChange={(e) => setNewBadgeBg(e.target.value)}
                   className="flex-1 px-3 py-2 border rounded-md"
                   placeholder="#ff1744"
                 />
               </div>
+              <div className="flex items-center gap-2 mb-2">
+                <label className="text-xs text-gray-500 w-16">Yazı</label>
+                <input
+                  type="color"
+                  value={newBadgeFg}
+                  onChange={(e) => setNewBadgeFg(e.target.value)}
+                  className="w-10 h-9 p-0 border rounded"
+                />
+                <input
+                  type="text"
+                  value={newBadgeFg}
+                  onChange={(e) => setNewBadgeFg(e.target.value)}
+                  className="flex-1 px-3 py-2 border rounded-md"
+                  placeholder="#ffffff"
+                />
+              </div>
+
               <div className="text-right">
                 <button
                   onClick={handleAddBadge}
@@ -685,7 +595,7 @@ export default function TargetMenu({
                 </button>
               </div>
             </motion.div>
-          ) : null}
+          )}
         </AnimatePresence>
 
         {/* DÜZENLE */}
@@ -892,7 +802,7 @@ export default function TargetMenu({
                     <>
                       <input
                         className="w-full px-3 py-2 border rounded-md"
-                        placeholder="Bildirim Başlığı (HTML desteklenir)"
+                        placeholder="Bildirim Başlığı "
                         value={el.title || ""}
                         onChange={(e) =>
                           handleElementUpdate(index, { title: e.target.value })
@@ -923,18 +833,20 @@ export default function TargetMenu({
                         <input
                           type="color"
                           className="w-10 h-9 p-0 border rounded"
-                          value={el.color || "#ff1744"}
+                          value={el.bg || el.color || "#ff1744"}
                           onChange={(e) =>
                             handleElementUpdate(index, {
+                              bg: e.target.value,
                               color: e.target.value,
                             })
                           }
                         />
                         <input
                           className="flex-1 px-3 py-2 border rounded-md"
-                          value={el.color || "#ff1744"}
+                          value={el.bg || el.color || "#ff1744"}
                           onChange={(e) =>
                             handleElementUpdate(index, {
+                              bg: e.target.value,
                               color: e.target.value,
                             })
                           }
@@ -942,14 +854,26 @@ export default function TargetMenu({
                       </div>
                       <select
                         className="w-full px-3 py-2 border rounded-md"
-                        value={el.productId || ""}
-                        onChange={(e) =>
-                          handleElementUpdate(index, {
-                            productId: Number(e.target.value),
-                          })
-                        }
+                        value={String(el.productId ?? "")}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (v === "ALL") {
+                            handleElementUpdate(index, {
+                              productId: "ALL",
+                              scope: "all",
+                              applyToAll: true,
+                            });
+                          } else {
+                            handleElementUpdate(index, {
+                              productId: v ? Number(v) : "",
+                              scope: undefined,
+                              applyToAll: undefined,
+                            });
+                          }
+                        }}
                       >
                         <option value="">Bir ürün seçin</option>
+                        <option value="ALL">🌐 Tüm ürünler</option>
                         {products.map((p) => (
                           <option key={p.id} value={p.id}>
                             #{p.id} — {p.name}
@@ -975,12 +899,6 @@ export default function TargetMenu({
           className="text-sm px-3 py-2 rounded-md bg-gray-100 hover:bg-gray-200 flex items-center gap-2"
         >
           <Trash2 size={16} /> Tümünü Temizle
-        </button>
-        <button
-          onClick={() => onClose?.()}
-          className="text-sm px-3 py-2 rounded-md bg-blue-600 text-white hover:bg-blue-700"
-        >
-          Kapat
         </button>
       </div>
     </aside>
